@@ -14,7 +14,7 @@ import { dirname, resolve } from "node:path";
 
 const ENTRY = resolve(dirname(fileURLToPath(import.meta.url)), "../dist/index.js");
 const PROTOCOL_VERSION = "2025-06-18";
-const EXPECTED_TOOLS = 14;
+const EXPECTED_TOOLS = 15;
 const DESTRUCTIVE_TOOLS = ["delete_check"];
 
 const child = spawn(process.execPath, [ENTRY], {
@@ -98,8 +98,8 @@ try {
     expect(tool?.annotations?.destructiveHint === true, `${name} is marked destructiveHint: true`);
   }
   expect(
-    tools.filter((t) => t.annotations?.readOnlyHint === true).length === 7,
-    "7 tools are marked read-only"
+    tools.filter((t) => t.annotations?.readOnlyHint === true).length === 8,
+    "8 tools are marked read-only"
   );
 
   const { prompts } = await request("prompts/list");

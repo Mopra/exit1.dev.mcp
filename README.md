@@ -159,6 +159,7 @@ Bridge the stdio server with [`mcp-remote`](https://www.npmjs.com/package/mcp-re
 | `get_check_history` | `checks:read` | Individual results over time. |
 | `get_check_stats` | `checks:read` | Uptime % and response times across ranges. |
 | `get_status_page` | `checks:read` | Snapshot of a public status page. |
+| `get_sla_report` | `checks:read` | SLA reports (Pro): list them, or one month with availability vs target, error budget and incidents. |
 | `create_check` | `checks:write` | Create a monitor (website, API, ping, TCP, DNS, domain, heartbeat). |
 | `update_check` | `checks:write` | Change an existing check's settings. |
 | `toggle_check` | `checks:write` | Pause or resume a check. |

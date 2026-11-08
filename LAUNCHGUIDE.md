@@ -31,7 +31,7 @@ create checks, set alerts, and query uptime history for websites, APIs, domains 
 
 ## Key features
 
-- **Configures monitoring, not just reads it.** 14 tools spanning read *and* write: create and
+- **Configures monitoring, not just reads it.** 15 tools spanning read *and* write: create and
   update checks, pause them, set email recipients, connect Slack/Discord/Teams webhooks.
 - **Two transports, one tool surface.** A hosted OAuth endpoint (`https://app.exit1.dev/mcp/v1`)
   needs no API key and no install — the assistant opens a browser, you approve, done. A local
@@ -110,7 +110,7 @@ Goose, ChatGPT) are in [README.md](README.md).
 
 ## Tools
 
-Seven read-only, seven writing. Every tool carries `readOnlyHint`; `delete_check` also carries
+Eight read-only, seven writing. Every tool carries `readOnlyHint`; `delete_check` also carries
 `destructiveHint: true`.
 
 | Tool | Scope | Read-only | Description |
@@ -121,6 +121,7 @@ Seven read-only, seven writing. Every tool carries `readOnlyHint`; `delete_check
 | `get_check_history` | `checks:read` | ✅ | Individual results over time |
 | `get_check_stats` | `checks:read` | ✅ | Uptime % and response times across ranges |
 | `get_status_page` | `checks:read` | ✅ | Public status page snapshot |
+| `get_sla_report` | `checks:read` | ✅ | SLA reports (Pro): availability vs target, budget, incidents |
 | `get_alert_settings` | `alerts:read` | ✅ | Where alerts currently go |
 | `create_check` | `checks:write` | | Create a monitor (8 types) |
 | `update_check` | `checks:write` | | Change an existing check |

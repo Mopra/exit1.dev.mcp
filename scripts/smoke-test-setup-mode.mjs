@@ -77,7 +77,7 @@ try {
   const create = tools.find((t) => t.name === "create_account");
   expect(!!create, "lists create_account");
   expect(create?.inputSchema?.required?.includes("email"), "create_account requires email");
-  expect(tools.length === 15, `lists create_account plus the 14 shared tools (got ${tools.length})`);
+  expect(tools.length === 16, `lists create_account plus the 15 shared tools (got ${tools.length})`);
 
   const blocked = await request("tools/call", { name: "get_account", arguments: {} });
   expect(blocked.isError === true, "a normal tool errors while no account is connected");
