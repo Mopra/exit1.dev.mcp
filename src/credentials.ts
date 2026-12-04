@@ -47,14 +47,46 @@ export function credentialsPath(): string {
   return process.env.EXIT1_CREDENTIALS_PATH || join(homedir(), ".exit1", "credentials.json");
 }
 
+let warnedAboutCredentialsFile = false;
+
+/**
+ * The saved credentials, or null when there are none or the file cannot be
+ * trusted.
+ *
+ * The file's api_base and issuer decide which hosts the server talks to, and
+ * EXIT1_CREDENTIALS_PATH can point at a file a repository ships. So both are
+ * held to the same rule as EXIT1_API_URL and EXIT1_APP_URL. A file that fails
+ * is ignored (the server then runs as if no account were saved) with one line
+ * on stderr saying why.
+ */
 export function loadCredentials(): StoredCredentials | null {
+  const path = credentialsPath();
+  let parsed: Partial<StoredCredentials>;
   try {
-    const parsed = JSON.parse(readFileSync(credentialsPath(), "utf8")) as Partial<StoredCredentials>;
-    if (!parsed.access_token || !parsed.refresh_token) return null;
-    return parsed as StoredCredentials;
+    parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<StoredCredentials>;
   } catch {
     return null;
   }
+  if (!parsed || typeof parsed !== "object") return null;
+  if (typeof parsed.access_token !== "string" || typeof parsed.refresh_token !== "string") return null;
+  if (!parsed.access_token || !parsed.refresh_token) return null;
+  try {
+    for (const field of ["api_base", "issuer"] as const) {
+      const value: unknown = parsed[field];
+      if (value === undefined || value === "") continue;
+      if (typeof value !== "string") throw new Error(`"${field}" is not a string.`);
+      vetServiceUrl(value, `"${field}"`);
+    }
+  } catch (error) {
+    if (!warnedAboutCredentialsFile) {
+      warnedAboutCredentialsFile = true;
+      console.error(
+        `exit1-mcp: ignoring the saved credentials in ${path}: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    return null;
+  }
+  return parsed as StoredCredentials;
 }
 
 export function saveCredentials(creds: StoredCredentials): void {

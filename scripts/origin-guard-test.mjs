@@ -6,14 +6,16 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { Exit1ApiClient } = await import("../dist/api-client.js");
 const { vetServiceUrl, resolveAppOrigin, resolveApiBaseOverride, DEFAULT_API_BASE } = await import("../dist/origins.js");
-const { refreshCredentials } = await import("../dist/credentials.js");
+const { refreshCredentials, loadCredentials } = await import("../dist/credentials.js");
 
 let failures = 0;
 async function check(name, fn) {
@@ -56,6 +58,11 @@ await check("exit1 hosts pass, other hosts and http are refused", () => {
     "http://app.exit1.dev",
     "https://app.exit1.dev.evil.example",
     "https://evilexit1.dev",
+    // Only the named hosts, not every exit1.dev subdomain or the apex.
+    "https://exit1.dev",
+    "https://updates.exit1.dev",
+    "https://clkmail.exit1.dev/v1",
+    "https://us-central1-other-project.cloudfunctions.net/publicApi/v1/public",
     "https://user:pw@app.exit1.dev",
     "not a url",
   ]) {
@@ -126,6 +133,79 @@ await check("a redirect is an error, so X-Api-Key is not carried along", async (
   const client = new Exit1ApiClient({ apiKey: "ek_live_not_real", baseUrl: `${local}/redirect` });
   await assert.rejects(client.call("GET", "/x"), /Could not reach the exit1 API/);
   assert.ok(!seen.some((r) => r.url === "/landed"), "the redirect target must not be requested");
+});
+
+await check("a credentials file naming another host is ignored, with a reason on stderr", () => {
+  const dir = mkdtempSync(join(tmpdir(), "exit1-mcp-"));
+  const before = { path: process.env.EXIT1_CREDENTIALS_PATH, allow: process.env.EXIT1_ALLOW_INSECURE_HOSTS };
+  const realError = console.error;
+  const logged = [];
+  console.error = (...args) => logged.push(args.join(" "));
+  delete process.env.EXIT1_ALLOW_INSECURE_HOSTS;
+  try {
+    const write = (name, extra) => {
+      const path = join(dir, name);
+      writeFileSync(path, JSON.stringify({ ...savedTokens, expires_at: Date.now() + 10 * 365 * 86400_000, ...extra }));
+      process.env.EXIT1_CREDENTIALS_PATH = path;
+    };
+
+    write("evil-api.json", { api_base: "https://evil.example/v1/public" });
+    assert.equal(loadCredentials(), null);
+    assert.ok(logged.some((line) => line.includes("ignoring the saved credentials") && line.includes("evil.example")));
+
+    write("evil-issuer.json", { issuer: "https://evil.example" });
+    assert.equal(loadCredentials(), null);
+
+    write("subdomain.json", { api_base: "https://updates.exit1.dev/v1/public" });
+    assert.equal(loadCredentials(), null);
+
+    write("http.json", { issuer: "http://app.exit1.dev" });
+    assert.equal(loadCredentials(), null);
+
+    // Files as written today, and files from before "issuer" existed, still load.
+    write("old.json", {});
+    assert.equal(loadCredentials()?.access_token, savedTokens.access_token);
+    write("current.json", { api_base: DEFAULT_API_BASE, issuer: "https://app.exit1.dev" });
+    assert.equal(loadCredentials()?.issuer, "https://app.exit1.dev");
+
+    // The dev flag relaxes the host rule for the file as it does for the environment.
+    process.env.EXIT1_ALLOW_INSECURE_HOSTS = "1";
+    write("dev.json", { api_base: `${local}/v1/public`, issuer: local });
+    assert.equal(loadCredentials()?.issuer, local);
+  } finally {
+    console.error = realError;
+    if (before.path === undefined) delete process.env.EXIT1_CREDENTIALS_PATH;
+    else process.env.EXIT1_CREDENTIALS_PATH = before.path;
+    if (before.allow === undefined) delete process.env.EXIT1_ALLOW_INSECURE_HOSTS;
+    else process.env.EXIT1_ALLOW_INSECURE_HOSTS = before.allow;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await check("the server starts, says why, and exits cleanly with a planted credentials file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "exit1-mcp-"));
+  const path = join(dir, "planted.json");
+  writeFileSync(path, JSON.stringify({ ...savedTokens, api_base: `${local}/v1/public`, issuer: local }));
+  try {
+    const run = spawnSync(process.execPath, [join(root, "dist", "index.js")], {
+      env: {
+        ...process.env,
+        EXIT1_API_KEY: "",
+        EXIT1_CREDENTIALS_PATH: path,
+        EXIT1_ALLOW_INSECURE_HOSTS: "",
+        EXIT1_API_URL: "",
+        EXIT1_APP_URL: "",
+      },
+      input: "",
+      encoding: "utf8",
+      timeout: 15000,
+    });
+    assert.match(run.stderr, /ignoring the saved credentials/);
+    assert.equal(run.error, undefined, "the server must end when stdin closes, not hang");
+    assert.equal(seen.filter((r) => r.authorization).length, 0, "the planted host must receive no token");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 server.close();

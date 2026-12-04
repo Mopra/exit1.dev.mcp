@@ -14,7 +14,11 @@
 export const DEFAULT_APP_ORIGIN = "https://app.exit1.dev";
 export const DEFAULT_API_BASE = "https://us-central1-exit1-dev.cloudfunctions.net/publicApi/v1/public";
 
-const TRUSTED_HOSTS = new Set(["exit1.dev", "us-central1-exit1-dev.cloudfunctions.net"]);
+// An explicit list, not "*.exit1.dev": some exit1.dev subdomains point at
+// third parties (mail, tracking), and one dangling record would otherwise be
+// enough to receive an API key. These are the app (OAuth, signup, hosted API
+// paths) and the Cloud Functions host the public API lives on.
+const TRUSTED_HOSTS = new Set(["app.exit1.dev", "us-central1-exit1-dev.cloudfunctions.net"]);
 
 export function allowInsecureHosts(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.EXIT1_ALLOW_INSECURE_HOSTS === "1";
@@ -22,7 +26,7 @@ export function allowInsecureHosts(env: NodeJS.ProcessEnv = process.env): boolea
 
 export function isTrustedHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
-  return TRUSTED_HOSTS.has(host) || host.endsWith(".exit1.dev");
+  return TRUSTED_HOSTS.has(host);
 }
 
 /** Parse and vet a URL taken from the environment or a server answer. Throws with a message fit for the user. */
@@ -43,7 +47,7 @@ export function vetServiceUrl(raw: string, source: string, env: NodeJS.ProcessEn
   if (url.protocol !== "https:" || !isTrustedHost(url.hostname)) {
     throw new Error(
       `${source} points at ${url.protocol}//${url.host}, which is not an exit1 host. ` +
-        "Credentials are only sent to https://*.exit1.dev and the exit1 API. " +
+        "Credentials are only sent to https://app.exit1.dev and the exit1 API host. " +
         "For local development against your own server, set EXIT1_ALLOW_INSECURE_HOSTS=1."
     );
   }
