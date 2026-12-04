@@ -36,7 +36,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node scripts/smoke-test.mjs && node scripts/smoke-test-setup-mode.mjs",
+    "test": "npm run build && node scripts/smoke-test.mjs && node scripts/smoke-test-setup-mode.mjs && node scripts/origin-guard-test.mjs",
     "check:catalog": "node scripts/check-catalog-sync.mjs",
     "prepublishOnly": "npm test"
   },

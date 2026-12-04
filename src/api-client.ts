@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { refreshCredentials, type StoredCredentials } from "./credentials.js";
+import { credentialsApiBase, refreshCredentials, type StoredCredentials } from "./credentials.js";
+import { DEFAULT_API_BASE as DEFAULT_BASE_URL, sameOrigin } from "./origins.js";
 
-const DEFAULT_BASE_URL =
-  "https://us-central1-exit1-dev.cloudfunctions.net/publicApi/v1/public";
+const REQUEST_TIMEOUT_MS = 30_000;
 
 export interface ApiClientOptions {
   /** An API key (X-Api-Key). Takes precedence over saved credentials. */
@@ -32,18 +32,23 @@ export class ToolError extends Error {
  * Minimal REST client for the Exit1 public API.
  *
  * Every tool in this package is a thin wrapper over an HTTP endpoint rather than
- * bespoke logic — tier caps, scope checks, validation and rate limits all live
+ * bespoke logic: tier caps, scope checks, validation and rate limits all live
  * server-side, so the tool surface can't drift from the API's rules.
  */
 export class Exit1ApiClient {
   private apiKey: string | null;
   private credentials: StoredCredentials | null;
   private baseUrl: string;
+  private baseUrlOverridden: boolean;
 
   constructor(options: ApiClientOptions) {
     this.apiKey = options.apiKey || null;
     this.credentials = options.credentials ?? null;
-    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.baseUrlOverridden = !!options.baseUrl;
+    this.baseUrl = (
+      options.baseUrl ??
+      (this.credentials && !this.apiKey ? credentialsApiBase(this.credentials) : DEFAULT_BASE_URL)
+    ).replace(/\/+$/, "");
   }
 
   /** True once there is something to authenticate with. */
@@ -54,6 +59,8 @@ export class Exit1ApiClient {
   /** Adopt tokens from a signup that happened mid-session. */
   setCredentials(credentials: StoredCredentials): void {
     this.credentials = credentials;
+    // With no explicit override, talk to the API the tokens were issued for.
+    if (!this.baseUrlOverridden) this.baseUrl = credentialsApiBase(credentials);
   }
 
   private async authHeaders(forceRefresh = false): Promise<Record<string, string>> {
@@ -62,6 +69,17 @@ export class Exit1ApiClient {
       throw new ToolError(
         "No exit1 account is connected yet. Call the create_account tool with the user's email to create one, " +
           "or set EXIT1_API_KEY to an existing API key (https://app.exit1.dev/api-keys).",
+        401
+      );
+    }
+    // Saved tokens only go to the API they were issued for. An EXIT1_API_URL
+    // that points somewhere else (a project config can set it) gets nothing.
+    const issuedFor = credentialsApiBase(this.credentials);
+    if (!sameOrigin(this.baseUrl, issuedFor)) {
+      throw new ToolError(
+        `The saved exit1 session was issued for ${new URL(issuedFor).origin}, but EXIT1_API_URL points at ` +
+          `${new URL(this.baseUrl).origin}. Refusing to send the saved tokens to a different host. ` +
+          "Unset EXIT1_API_URL, or set EXIT1_API_KEY for that host.",
         401
       );
     }
@@ -104,6 +122,17 @@ export class Exit1ApiClient {
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        // fetch drops Authorization on a cross-origin redirect but keeps
+        // custom headers such as X-Api-Key. The API never redirects, so
+        // treat any redirect as an error instead of following it.
+        redirect: "error",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }).catch((error: unknown) => {
+        const name = error instanceof Error ? error.name : "";
+        if (name === "TimeoutError" || name === "AbortError") {
+          throw new ToolError(`The exit1 API did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds.`);
+        }
+        throw new ToolError(`Could not reach the exit1 API: ${error instanceof Error ? error.message : String(error)}`);
       });
 
     let response = await send();

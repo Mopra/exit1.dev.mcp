@@ -186,7 +186,9 @@ The hosted server requests `checks:read`, `checks:write`, `alerts:read` and `ale
 |---------------------|----------|-------------|
 | `EXIT1_API_KEY` | No | Your Exit1 API key (`ek_live_…`). Without it the server uses saved signup credentials, or starts in setup mode |
 | `EXIT1_CREDENTIALS_PATH` | No | Where signup credentials are saved (default `~/.exit1/credentials.json`) |
-| `EXIT1_API_URL` | No | Override the API base URL (for development) |
+| `EXIT1_API_URL` | No | Override the API base URL (for development). Must be https on an exit1 host unless `EXIT1_ALLOW_INSECURE_HOSTS=1` |
+| `EXIT1_APP_URL` | No | Override the app origin used for signup and token refresh (for development). Same rule |
+| `EXIT1_ALLOW_INSECURE_HOSTS` | No | Set to `1` to allow the two overrides above to point at other hosts, for local development only. Saved signup tokens are still only sent to the host that issued them |
 
 ## Managing connections
 
