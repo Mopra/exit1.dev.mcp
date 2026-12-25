@@ -1,5 +1,7 @@
 # exit1-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-mopra-exit1-dev-mcp-66763e0f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-mopra-exit1-dev-mcp-66763e0f)
+
 MCP server for [Exit1](https://exit1.dev) uptime monitoring. Let your AI assistant set up monitoring for the project you just shipped — read your repo, create the checks, configure alerts, and send a real test alert to prove it works — then ask it about uptime in plain language afterwards.
 
 ## Two ways to connect
